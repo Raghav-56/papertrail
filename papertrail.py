@@ -12,6 +12,7 @@ HN stories never appear as standalone items; they only feed the pool's value
 signal (and serve as an emergency fallback source for the daily feed when
 arXiv is unreachable).
 """
+import argparse
 import hashlib
 import json
 import math
@@ -86,20 +87,10 @@ def fetch_papers(categories: list[str], max_results: int = 60) -> list[dict]:
     url = f"{ARXIV_API}?{query}"
     req = urllib.request.Request(url, headers={"User-Agent": "PaperTrail/0.3"})
     with urllib.request.urlopen(req, timeout=30) as resp:
-        root = ET.fromstring(resp.read())
-    papers = []
-    for entry in root.findall("a:entry", NS):
-        title = re.sub(r"\s+", " ", entry.findtext("a:title", "", NS)).strip()
-        abstract = re.sub(r"\s+", " ", entry.findtext("a:summary", "", NS)).strip()
-        link = entry.findtext("a:id", "", NS).strip()
-        published = entry.findtext("a:published", "", NS)[:10]
-        authors = [a.findtext("a:name", "", NS) for a in entry.findall("a:author", NS)]
-        papers.append({"title": title, "abstract": abstract, "link": link,
-                       "published": published, "authors": authors})
-    return papers
+        return parse_arxiv_atom(resp.read())
 
 
-def parse_arxiv_atom(xml_text: str) -> list[dict]:
+def parse_arxiv_atom(xml_text: str | bytes) -> list[dict]:
     """Parse arXiv Atom XML text into paper dicts (testable without network)."""
     root = ET.fromstring(xml_text)
     papers = []
@@ -387,8 +378,9 @@ def pool_render_list(state: dict) -> list[dict]:
 
 # ---------------------------------------------------------------- outputs
 
-def render_markdown(daily: list[dict], pool: list[dict], out_path: Path) -> None:
-    today = date.today().isoformat()
+def render_markdown(daily: list[dict], pool: list[dict], out_path: Path,
+                    today: date | None = None) -> None:
+    today = (today or date.today()).isoformat()
     lines = [
         "---",
         f"created: {today}",
@@ -435,12 +427,27 @@ def render_markdown(daily: list[dict], pool: list[dict], out_path: Path) -> None
     out_path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def main() -> int:
-    vault_digest_dir = Path.home() / "raghav/Raghav-obsidian/Notes/Digests"
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Build the PaperTrail daily feed and monthly pool.")
+    p.add_argument("--vault-dir", type=Path,
+                   default=Path.home() / "raghav/Raghav-obsidian/Notes/Digests",
+                   help="where the dated markdown digest is written")
+    p.add_argument("--web-dir", type=Path, default=Path("/var/www/papertrail"),
+                   help="where daily.json and pool.json are written")
+    p.add_argument("--pool-state", type=Path, default=POOL_STATE_PATH,
+                   help="persisted monthly pool (default: pool_state.json beside this script)")
+    p.add_argument("--today", type=date.fromisoformat, metavar="YYYY-MM-DD",
+                   help="run as if on this date (default: today)")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    vault_digest_dir = args.vault_dir
     vault_digest_dir.mkdir(parents=True, exist_ok=True)
-    web_dir = Path("/var/www/papertrail")
+    web_dir = args.web_dir
     web_dir.mkdir(parents=True, exist_ok=True)
-    today = date.today()
+    today = args.today or date.today()
     active_keywords(reload=True)  # pick up interests.keywords from config.json
 
     # --- fetch
@@ -473,12 +480,12 @@ def main() -> int:
     # --- monthly pool (only meaningful with arXiv data)
     pool: list[dict] = []
     if arxiv_ok:
-        state = load_pool_state()
+        state = load_pool_state(args.pool_state)
         cutoff = today - timedelta(days=POOL_WINDOW_DAYS + 2)
         candidates = [p for p in papers if p.get("published", "") >= cutoff.isoformat()]
         update_pool(state, candidates, today)
         try:
-            save_pool_state(state)
+            save_pool_state(state, args.pool_state)
         except Exception as e:
             print(f"WARNING: could not persist pool state: {e}", file=sys.stderr)
         pool = pool_render_list(state)
@@ -497,7 +504,7 @@ def main() -> int:
 
     # --- markdown digest (vault)
     out = vault_digest_dir / f"{today.isoformat()}-papertrail.md"
-    render_markdown(daily, pool, out)
+    render_markdown(daily, pool, out, today)
 
     print(f"WROTE {out} (daily={len(daily)}, pool={len(pool)})")
     return 0
