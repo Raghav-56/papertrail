@@ -47,13 +47,13 @@ def make_feed(entries_xml):
             + "".join(entries_xml) + "</feed>")
 
 
-FIXTURE_YESTERDAY_MIX = make_feed([
-    _entry_xml("Yesterday paper", "agentic tool use", "2408.0001",
-               (date.today() - timedelta(days=1)).isoformat()),
-    _entry_xml("Today paper", "agents everywhere", "2408.0002", date.today().isoformat()),
-    _entry_xml("Old paper", "interpretability study", "2408.0003",
-               (date.today() - timedelta(days=5)).isoformat()),
-])
+def json_file(test: unittest.TestCase, text: str) -> str:
+    """Write `text` to a temp file that is removed when `test` finishes."""
+    d = tempfile.TemporaryDirectory()
+    test.addCleanup(d.cleanup)
+    path = Path(d.name) / "data.json"
+    path.write_text(text)
+    return str(path)
 
 
 class YesterdayFilterTest(unittest.TestCase):
@@ -255,21 +255,18 @@ class SuppressionTest(unittest.TestCase):
                        _paper("2408.0002", "interpretability study")]
 
     def test_load_suppressed_ids_dict_shape(self):
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-            json.dump({"ids": [pt.item_id("https://arxiv.org/abs/2408.0001")]}, f)
-        self.assertEqual(pt.load_suppressed_ids(f.name),
+        path = json_file(self, json.dumps({"ids": [pt.item_id("https://arxiv.org/abs/2408.0001")]}))
+        self.assertEqual(pt.load_suppressed_ids(path),
                          {pt.item_id("https://arxiv.org/abs/2408.0001")})
 
     def test_load_suppressed_ids_plain_list_shape(self):
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-            json.dump(["aaa", "bbb"], f)
-        self.assertEqual(pt.load_suppressed_ids(f.name), {"aaa", "bbb"})
+        path = json_file(self, json.dumps(["aaa", "bbb"]))
+        self.assertEqual(pt.load_suppressed_ids(path), {"aaa", "bbb"})
 
     def test_missing_or_corrupt_file_means_no_suppression(self):
         self.assertEqual(pt.load_suppressed_ids("/nonexistent/suppressions.json"), set())
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-            f.write("{not json")
-        self.assertEqual(pt.load_suppressed_ids(f.name), set())
+        path = json_file(self, "{not json")
+        self.assertEqual(pt.load_suppressed_ids(path), set())
 
     def test_suppression_filters_daily_feed(self):
         sup = {pt.item_id("https://arxiv.org/abs/2408.0001")}
@@ -299,23 +296,20 @@ class KeywordsConfigTest(unittest.TestCase):
     KW = {"agent": 9}
 
     def test_config_keywords_override(self):
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-            json.dump({"interests": {"keywords": self.KW}}, f)
-        self.assertEqual(pt.load_keywords(f.name), self.KW)
+        path = json_file(self, json.dumps({"interests": {"keywords": self.KW}}))
+        self.assertEqual(pt.load_keywords(path), self.KW)
 
     def test_fallback_when_config_missing(self):
         self.assertEqual(pt.load_keywords("/nonexistent/config.json"),
                          dict(pt.KEYWORDS))
 
     def test_fallback_when_config_corrupt(self):
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-            f.write("{oops")
-        self.assertEqual(pt.load_keywords(f.name), dict(pt.KEYWORDS))
+        path = json_file(self, "{oops")
+        self.assertEqual(pt.load_keywords(path), dict(pt.KEYWORDS))
 
     def test_fallback_when_interests_shape_bad(self):
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-            json.dump({"interests": {"keywords": ["not", "a", "dict"]}}, f)
-        self.assertEqual(pt.load_keywords(f.name), dict(pt.KEYWORDS))
+        path = json_file(self, json.dumps({"interests": {"keywords": ["not", "a", "dict"]}}))
+        self.assertEqual(pt.load_keywords(path), dict(pt.KEYWORDS))
 
     def test_score_uses_active_keywords(self):
         old = pt._ACTIVE_KEYWORDS
