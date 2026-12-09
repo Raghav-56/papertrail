@@ -74,6 +74,12 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(entries[0]["meta"], "2026-08-24 · score 7")
         self.assertEqual(entries[0]["abstract"], "Long-term memory for agents.")
 
+    def test_only_exact_section_headings_switch_sections(self):
+        md = "## Monthly value pool — top 10\n- x\n## Daily feedback loops\n*m*\nabs\n"
+        self.assertEqual(rs.parse(md), [])  # still inside the pool section
+        md = "## Daily feedback loops\n*m*\nabs\n"
+        self.assertEqual([e["title"] for e in rs.parse(md)], ["Daily feedback loops"])
+
     def test_v03_empty_daily_has_no_entries(self):
         self.assertEqual(rs.parse(v03_digest(self.tmp, [], POOL_ITEMS)), [])
 

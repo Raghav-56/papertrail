@@ -232,7 +232,7 @@ def render_pool(pool: dict | None) -> tuple[str, int]:
 
 # v0.3 digests group papers under "## Daily feed"; the pool section is a
 # ranking, not the edition's papers.
-_SECTION = re.compile(r"^## (Daily feed|Monthly value pool)\b")
+_SECTION = re.compile(r"^## (Daily feed|Monthly value pool)( —|$)")
 _MD_LINK = re.compile(r"\s*(?:·\s*)?\[[^\]]*\]\((\S+?)\)")
 
 
