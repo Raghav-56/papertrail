@@ -57,6 +57,7 @@ class FetchTest(unittest.TestCase):
                                return_value=_Resp(ATOM)) as urlopen:
             papers = pt.fetch_papers(["cs.AI", "cs.CL"], max_results=5)
         req = urlopen.call_args.args[0]
+        self.assertTrue(req.full_url.startswith("https://export.arxiv.org/api/query?"))
         self.assertIn("search_query=cat%3Acs.AI+OR+cat%3Acs.CL", req.full_url)
         self.assertIn("max_results=5", req.full_url)
         self.assertEqual(req.get_header("User-agent"), "PaperTrail/0.3")
