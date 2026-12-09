@@ -1,6 +1,9 @@
 """Tests for PaperTrail v0.3: yesterday filter, scoring, pool persistence,
 decay/rescoring, and schema v2 export shape. Run: python3 -m unittest -v"""
+import importlib.util
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -11,6 +14,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import papertrail as pt
 import render_site as rs
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def setUpModule():
+    # Score against the built-in keywords, not whatever interests the host's
+    # infogain/config.json holds today.
+    global _saved_keywords
+    _saved_keywords = pt._ACTIVE_KEYWORDS
+    pt._ACTIVE_KEYWORDS = dict(pt.KEYWORDS)
+
+
+def tearDownModule():
+    pt._ACTIVE_KEYWORDS = _saved_keywords
 
 
 def _entry_xml(title, abstract, link_id, published):
@@ -309,6 +326,40 @@ class KeywordsConfigTest(unittest.TestCase):
             self.assertEqual(hits, ["agent"])
         finally:
             pt._ACTIVE_KEYWORDS = old
+
+
+class ItemIdContractTest(unittest.TestCase):
+    def test_item_id_is_sha1_prefix(self):
+        self.assertEqual(pt.item_id("https://example.com/a"), "c4ed1c218d14")
+
+    def test_item_id_matches_infogain_contract(self):
+        contracts_py = pt.INFOGAIN_DIR / "contracts.py"
+        if not contracts_py.is_file():
+            self.skipTest(f"infogain contracts not found at {contracts_py}")
+        spec = importlib.util.spec_from_file_location("infogain_contracts", contracts_py)
+        contracts = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(contracts)
+        for url in ("https://arxiv.org/abs/2408.0001", "https://x.com/é?q=1#f", ""):
+            self.assertEqual(pt.item_id(url), contracts.item_id(url))
+
+
+class InfogainDirTest(unittest.TestCase):
+    def _infogain_dir(self, env):
+        out = subprocess.run(
+            [sys.executable, "-c", "import papertrail as pt; "
+             "print(pt.INFOGAIN_DIR); print(pt.SUPPRESSIONS_PATH)"],
+            cwd=REPO, env=env, capture_output=True, text=True, check=True)
+        return out.stdout.splitlines()
+
+    def test_env_override(self):
+        env = {k: v for k, v in os.environ.items()}
+        env["INFOGAIN_DIR"] = "/srv/hub"
+        self.assertEqual(self._infogain_dir(env),
+                         ["/srv/hub", "/srv/hub/state/suppressions.json"])
+
+    def test_default_is_sibling_checkout(self):
+        env = {k: v for k, v in os.environ.items() if k != "INFOGAIN_DIR"}
+        self.assertEqual(self._infogain_dir(env)[0], str(REPO.parent / "infogain"))
 
 
 if __name__ == "__main__":

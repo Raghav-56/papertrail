@@ -11,6 +11,7 @@ Structured payloads (daily.json/pool.json written by papertrail.py) drive the
 new pages; if they're missing or malformed we fall back to parsing the latest
 vault digest. JSON failure never blocks HTML rendering.
 """
+import argparse
 import html
 import json
 import re
@@ -229,22 +230,51 @@ def render_pool(pool: dict | None) -> tuple[str, int]:
 
 # ---------------------------------------------------------------- legacy digest pages
 
+# v0.3 digests group papers under "## Daily feed"; the pool section is a
+# ranking, not the edition's papers.
+_SECTION = re.compile(r"^## (Daily feed|Monthly value pool)( —|$)")
+_MD_LINK = re.compile(r"\s*(?:·\s*)?\[[^\]]*\]\((\S+?)\)")
+
+
 def parse(md: str):
+    """Paper entries from a vault digest, in either format:
+    legacy (`## N. Title` per paper) or v0.3 (`### N. Title` under
+    `## Daily feed`, link inside the italic meta line)."""
     entries = []
     cur = None
+    in_pool = False
+    abstract_done = False
     for line in md.splitlines():
-        if line.startswith("## ") and not line.startswith("### "):
+        heading = None
+        if line.startswith("### "):
+            heading = line[4:]
+        elif line.startswith("## "):
+            if _SECTION.match(line):
+                if cur:
+                    entries.append(cur)
+                cur = None
+                in_pool = line.startswith("## Monthly value pool")
+                continue
+            heading = line[3:]
+        if heading is not None:
             if cur:
                 entries.append(cur)
-            cur = {"title": line[3:].strip(), "meta": "", "abstract": "", "link": ""}
+            cur = None if in_pool else {"title": heading.strip(), "meta": "", "abstract": "", "link": ""}
+            abstract_done = False
         elif cur is not None:
             if line.startswith("*") and line.endswith("*") and not cur["meta"]:
-                cur["meta"] = line.strip("*").strip()
+                meta = line.strip("*").strip()
+                m = _MD_LINK.search(meta)
+                if m:
+                    cur["link"] = m.group(1)
+                    meta = _MD_LINK.sub("", meta).strip()
+                cur["meta"] = meta
             elif line.startswith("http"):
-                cur["link"] = line.strip()
+                cur["link"], abstract_done = line.strip(), True
             elif line.startswith("[") and "](" in line:
                 cur["link"] = line[line.index("](") + 2:].rstrip(")").strip()
-            elif line.strip() and not cur["link"]:
+                abstract_done = True
+            elif line.strip() and not abstract_done:
                 cur["abstract"] += (" " if cur["abstract"] else "") + line.strip()
     if cur:
         entries.append(cur)
@@ -339,14 +369,15 @@ def build_v2_payload(daily: dict | None, pool: dict | None) -> dict:
     }
 
 
-def write_json_export(daily: dict | None, pool: dict | None) -> None:
-    """Write /var/www/papertrail/papertrail.json. Never raises: a JSON
+def write_json_export(daily: dict | None, pool: dict | None, out: Path | None = None) -> None:
+    """Write <out>/papertrail.json (default OUT). Never raises: a JSON
     failure must not block HTML rendering, only warn."""
+    out = out or OUT
     try:
         data = build_v2_payload(daily, pool)
-        (OUT / "papertrail.json").write_text(json.dumps(data, indent=2) + "\n")
+        (out / "papertrail.json").write_text(json.dumps(data, indent=2) + "\n")
     except Exception as exc:
-        print(f"WARNING: failed to write {OUT}/papertrail.json: {exc}", file=sys.stderr)
+        print(f"WARNING: failed to write {out}/papertrail.json: {exc}", file=sys.stderr)
 
 
 def _load_json(path: Path):
@@ -357,15 +388,27 @@ def _load_json(path: Path):
         return None
 
 
-def main() -> int:
-    OUT.mkdir(parents=True, exist_ok=True)
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Render the PaperTrail site.")
+    p.add_argument("--vault-dir", type=Path, default=None,
+                   help=f"markdown digests to archive (default: {VAULT})")
+    p.add_argument("--out-dir", type=Path, default=None,
+                   help=f"site root holding daily.json/pool.json (default: {OUT})")
+    return p.parse_args(argv)
 
-    daily = _load_json(OUT / "daily.json")
-    pool = _load_json(OUT / "pool.json")
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    out = args.out_dir or OUT
+    vault = args.vault_dir or VAULT
+    out.mkdir(parents=True, exist_ok=True)
+
+    daily = _load_json(out / "daily.json")
+    pool = _load_json(out / "pool.json")
 
     # fallback: derive daily from latest vault digest when payload missing
     if not daily or not isinstance(daily.get("items"), list):
-        files = sorted(VAULT.glob("*-papertrail.md"))
+        files = sorted(vault.glob("*-papertrail.md"))
         if files:
             entries = parse(files[-1].read_text())
             arxiv_entries = [e for e in entries if "arxiv.org" in e.get("link", "")]
@@ -380,16 +423,16 @@ def main() -> int:
 
     # --- pages
     index_html, daily_n = render_index(daily)
-    (OUT / "index.html").write_text(index_html)
+    (out / "index.html").write_text(index_html)
 
     pool_html, pool_n = render_pool(pool)
-    (OUT / "pool.html").write_text(pool_html)
+    (out / "pool.html").write_text(pool_html)
 
     # --- legacy archive + dated editions (best-effort)
     editions = []
     try:
         seen = set()
-        for f in sorted(VAULT.glob("*-papertrail.md")):
+        for f in sorted(vault.glob("*-papertrail.md")):
             d = f.stem[:10]
             if d in seen:
                 continue
@@ -403,18 +446,18 @@ def main() -> int:
                 f'<li><a href="{d}.html">{d}</a><span class="meta-line" style="margin:0">{len(e)} papers</span></li>'
                 for d, e in reversed(editions))
             archive_body = f'<h2 class="t" style="margin-top:1rem">Editions</h2><ul class="archive">{rows}</ul>'
-            (OUT / "archive.html").write_text(
+            (out / "archive.html").write_text(
                 _shell("PaperTrail Archive", _nav("archive"), archive_body).replace(
                     "</style>", ul_css + "</style>", 1))
             for i, (_d, _entries) in enumerate(editions):
-                render_edition(editions, i, OUT / f"{_d}.html")
+                render_edition(editions, i, out / f"{_d}.html")
     except Exception as exc:
         print(f"WARNING: archive rendering skipped: {exc}", file=sys.stderr)
 
     # --- JSON export last, non-blocking
-    write_json_export(daily, pool)
+    write_json_export(daily, pool, out)
 
-    print(f"WROTE {OUT}/index.html ({daily_n} daily) + pool.html ({pool_n} pooled)"
+    print(f"WROTE {out}/index.html ({daily_n} daily) + pool.html ({pool_n} pooled)"
           + (f" + {len(editions)} editions/archive" if editions else ""))
     return 0
 
