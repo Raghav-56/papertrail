@@ -1,12 +1,14 @@
 """Tests for PaperTrail v0.3: yesterday filter, scoring, pool persistence,
 decay/rescoring, and schema v2 export shape. Run: python3 -m unittest -v"""
 import importlib.util
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -217,15 +219,17 @@ class SchemaV2ExportTest(unittest.TestCase):
 
     def test_write_never_raises_on_bad_input(self):
         with tempfile.TemporaryDirectory() as d:
-            old_out, rs.OUT = rs.OUT, Path(d)
-            try:
-                rs.write_json_export(None, None)  # must not raise
-                payload = json.loads((Path(d) / "papertrail.json").read_text())
-                self.assertEqual(payload["schema"], 2)
-                self.assertEqual(payload["daily"], [])
-                self.assertEqual(payload["pool"], [])
-            finally:
-                rs.OUT = old_out
+            rs.write_json_export(None, None, Path(d))  # must not raise
+            payload = json.loads((Path(d) / "papertrail.json").read_text())
+            self.assertEqual(payload["schema"], 2)
+            self.assertEqual(payload["daily"], [])
+            self.assertEqual(payload["pool"], [])
+
+    def test_write_json_export_unwritable_dir_warns(self):
+        err = io.StringIO()
+        with redirect_stderr(err):
+            rs.write_json_export(None, None, Path("/nonexistent/papertrail-site"))
+        self.assertIn("WARNING: failed to write /nonexistent/papertrail-site/papertrail.json", err.getvalue())
 
     def test_render_index_empty_state(self):
         page, n = rs.render_index({"date": "2026-08-23", "items": [],

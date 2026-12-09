@@ -379,8 +379,8 @@ def pool_render_list(state: dict) -> list[dict]:
 # ---------------------------------------------------------------- outputs
 
 def render_markdown(daily: list[dict], pool: list[dict], out_path: Path,
-                    today: date | None = None) -> None:
-    today = (today or date.today()).isoformat()
+                    today: date) -> None:
+    today = today.isoformat()
     lines = [
         "---",
         f"created: {today}",
@@ -443,10 +443,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    vault_digest_dir = args.vault_dir
-    vault_digest_dir.mkdir(parents=True, exist_ok=True)
-    web_dir = args.web_dir
-    web_dir.mkdir(parents=True, exist_ok=True)
+    args.vault_dir.mkdir(parents=True, exist_ok=True)
+    args.web_dir.mkdir(parents=True, exist_ok=True)
     today = args.today or date.today()
     active_keywords(reload=True)  # pick up interests.keywords from config.json
 
@@ -493,17 +491,17 @@ def main(argv: list[str] | None = None) -> int:
     # --- structured payloads for render_site.py
     generated = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     try:
-        (web_dir / "daily.json").write_text(json.dumps(
+        (args.web_dir / "daily.json").write_text(json.dumps(
             {"date": today.isoformat(), "empty_message":
              "Nothing worth your time today — no arXiv submissions from yesterday crossed the relevance bar.",
              "items": daily}, indent=2) + "\n")
-        (web_dir / "pool.json").write_text(json.dumps(
+        (args.web_dir / "pool.json").write_text(json.dumps(
             {"generated": generated, "items": pool}, indent=2) + "\n")
     except Exception as e:
         print(f"WARNING: could not write web payloads: {e}", file=sys.stderr)
 
     # --- markdown digest (vault)
-    out = vault_digest_dir / f"{today.isoformat()}-papertrail.md"
+    out = args.vault_dir / f"{today.isoformat()}-papertrail.md"
     render_markdown(daily, pool, out, today)
 
     print(f"WROTE {out} (daily={len(daily)}, pool={len(pool)})")

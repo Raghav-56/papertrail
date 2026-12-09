@@ -369,10 +369,9 @@ def build_v2_payload(daily: dict | None, pool: dict | None) -> dict:
     }
 
 
-def write_json_export(daily: dict | None, pool: dict | None, out: Path | None = None) -> None:
-    """Write <out>/papertrail.json (default OUT). Never raises: a JSON
-    failure must not block HTML rendering, only warn."""
-    out = out or OUT
+def write_json_export(daily: dict | None, pool: dict | None, out: Path) -> None:
+    """Write <out>/papertrail.json. Never raises: a JSON failure must not
+    block HTML rendering, only warn."""
     try:
         data = build_v2_payload(daily, pool)
         (out / "papertrail.json").write_text(json.dumps(data, indent=2) + "\n")
@@ -390,17 +389,16 @@ def _load_json(path: Path):
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Render the PaperTrail site.")
-    p.add_argument("--vault-dir", type=Path, default=None,
-                   help=f"markdown digests to archive (default: {VAULT})")
-    p.add_argument("--out-dir", type=Path, default=None,
-                   help=f"site root holding daily.json/pool.json (default: {OUT})")
+    p.add_argument("--vault-dir", type=Path, default=VAULT,
+                   help="markdown digests to archive (default: %(default)s)")
+    p.add_argument("--out-dir", type=Path, default=OUT,
+                   help="site root holding daily.json/pool.json (default: %(default)s)")
     return p.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    out = args.out_dir or OUT
-    vault = args.vault_dir or VAULT
+    out, vault = args.out_dir, args.vault_dir
     out.mkdir(parents=True, exist_ok=True)
 
     daily = _load_json(out / "daily.json")
