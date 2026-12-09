@@ -12,8 +12,10 @@ HN stories never appear as standalone items; they only feed the pool's value
 signal (and serve as an emergency fallback source for the daily feed when
 arXiv is unreachable).
 """
+import hashlib
 import json
 import math
+import os
 import re
 import sys
 import time
@@ -25,11 +27,10 @@ from pathlib import Path
 
 ARXIV_API = "http://export.arxiv.org/api/query"
 
-# Shared contract (infogain repo): canonical item_id = sha1(url)[:12]
-sys.path.insert(0, "/home/ubuntu/raghav/infogain")
-from contracts import item_id  # noqa: E402
-
-INFOGAIN_DIR = Path("/home/ubuntu/raghav/infogain")
+# InfoGain hub checkout (sibling directory in reading-stack); owns the
+# suppression export and the interests config.
+INFOGAIN_DIR = Path(os.environ.get("INFOGAIN_DIR",
+                                   Path(__file__).resolve().parent.parent / "infogain"))
 SUPPRESSIONS_PATH = INFOGAIN_DIR / "state" / "suppressions.json"
 INFOGAIN_CONFIG_PATH = INFOGAIN_DIR / "config.json"
 HN_API = "https://hn.algolia.com/api/v1"
@@ -158,6 +159,11 @@ def score(paper: dict) -> tuple[int, list[str]]:
 
 
 # ------------------------------------------------------- suppression + config
+
+def item_id(url: str) -> str:
+    """Shared item id (same as infogain/contracts.py): sha1(url)[:12]."""
+    return hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
+
 
 def load_suppressed_ids(path=SUPPRESSIONS_PATH) -> set:
     """Load suppressed item ids. Tolerates missing/corrupt file and both the
