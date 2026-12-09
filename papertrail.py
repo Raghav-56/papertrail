@@ -26,7 +26,7 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-ARXIV_API = "http://export.arxiv.org/api/query"
+ARXIV_API = "https://export.arxiv.org/api/query"
 
 # InfoGain hub checkout (sibling directory in reading-stack); owns the
 # suppression export and the interests config.
@@ -40,7 +40,7 @@ NS = {"a": "http://www.w3.org/2005/Atom"}
 
 # Note: stdlib xml.etree.ElementTree is used deliberately (zero-dependency
 # constraint). Since Python 3.x it does not resolve external entities, and the
-# input is the trusted arXiv export API over its official endpoint — XXE/billion-
+# input is the trusted arXiv export API over HTTPS — XXE/billion-
 # laughs exposure here is not a realistic concern.
 
 CATEGORIES = ["cs.AI", "cs.CL", "cs.LG", "cs.SE"]
