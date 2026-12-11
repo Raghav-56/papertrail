@@ -12,7 +12,7 @@ The tests use only the standard library. They mock every network call and write 
 
 ## Run locally
 
-Both scripts default to production paths. `papertrail.py` writes a digest into the Obsidian vault `~/raghav/Raghav-obsidian/Notes/Digests`, writes `daily.json` and `pool.json` into `/var/www/papertrail` and updates `pool_state.json` beside the script. `render_site.py` reads the vault and those JSON files and writes the HTML site into `/var/www/papertrail`. Always pass temporary paths, and give `render_site.py` the same directory that `papertrail.py` wrote to:
+Both scripts default to production paths. `papertrail.py` writes a digest into the Obsidian vault `~/raghav/Raghav-obsidian/Notes/Digests`, writes `daily.json` and `pool.json` into `/var/www/papertrail` and updates `pool_state.json` beside the script. `render_site.py` reads the vault and those JSON files and writes the HTML site and `papertrail.json` into `/var/www/papertrail`. Always pass temporary paths, and give `render_site.py` the same directory that `papertrail.py` wrote to:
 
 ```bash
 T=$(mktemp -d) || exit 1
