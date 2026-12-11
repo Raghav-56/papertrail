@@ -12,18 +12,18 @@ The tests use only the standard library. They mock every network call and write 
 
 ## Run locally
 
-Both scripts default to production paths: `/var/www/papertrail`, the Obsidian vault `~/raghav/Raghav-obsidian/Notes/Digests` and `pool_state.json` beside the script. Always pass temporary paths, and give `render_site.py` the same directory that `papertrail.py` wrote to, because it reads `pool.json` from there:
+Both scripts default to production paths. `papertrail.py` writes a digest into the Obsidian vault `~/raghav/Raghav-obsidian/Notes/Digests`, writes `daily.json` and `pool.json` into `/var/www/papertrail` and updates `pool_state.json` beside the script. `render_site.py` reads the vault and those JSON files and writes the HTML site into `/var/www/papertrail`. Always pass temporary paths, and give `render_site.py` the same directory that `papertrail.py` wrote to:
 
 ```bash
-T=$(mktemp -d)
-python3 papertrail.py --vault-dir "$T/vault" --web-dir "$T/site" --pool-state "$T/pool_state.json"
+T=$(mktemp -d) || exit 1
+INFOGAIN_DIR="$T/infogain" python3 papertrail.py --vault-dir "$T/vault" --web-dir "$T/site" --pool-state "$T/pool_state.json"
 python3 render_site.py --out-dir "$T/site" --vault-dir "$T/vault"
 ```
 
-`papertrail.py` calls the live arXiv and Hacker News APIs.
+`papertrail.py` calls the live arXiv and Hacker News APIs. It reads suppressions and interest keywords from the sibling `../infogain` checkout unless `INFOGAIN_DIR` points elsewhere. The empty scratch path above makes it fall back to its built-in keywords.
 
 ## Do not
 
-- Do not run either script without those flags. Without them it writes into `/var/www/papertrail`, the user's Obsidian vault and the gitignored `pool_state.json` beside the script.
+- Do not run either script without those flags.
 - Do not add a cron job or timer, and do not point Caddy back at `/var/www/papertrail`. The reader replaced this feed.
 - `item_id` is `sha1(url)[:12]`, a contract shared with InfoGain (`infogain/contracts.py`). Do not change it.
