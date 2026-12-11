@@ -1,6 +1,6 @@
 # AGENTS.md
 
-PaperTrail is retired. The InfoGain reader in `Raghav-56/reading-stack` (`reader/`) now publishes papers. `papertrail.raghav56.tech` is a Caddy redirect to `infogain.raghav56.tech`, and no cron or timer runs these scripts. A copy of this tree also lives at `reading-stack/papertrail/` for recovery. Change this repo only when a task names PaperTrail.
+PaperTrail is retired. The InfoGain reader in `Raghav-56/reading-stack` (`reader/`) now publishes papers. `papertrail.raghav56.tech` is a Caddy redirect to `infogain.raghav56.tech`, and no cron or timer runs these scripts. The primary checkout of this repo is `~/raghav/reading-stack/papertrail`, a separate clone that sits, gitignored, inside the reading-stack checkout. Change this repo only when a task names PaperTrail.
 
 ## Test
 
